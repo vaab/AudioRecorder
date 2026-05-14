@@ -73,7 +73,6 @@ public class SettingsActivity extends Activity implements SettingsContract.View,
 	private TextView txtSizePerMin;
 	private TextView txtInformation;
 	private TextView txtLocation;
-	private TextView btnChangeDir;
 	private TextView txtFileBrowser;
 	private TextView btnView;
 	private View migratePublicStoragePanel;
@@ -131,11 +130,9 @@ public class SettingsActivity extends Activity implements SettingsContract.View,
 		txtSizePerMin = findViewById(R.id.txt_size_per_min);
 		txtInformation = findViewById(R.id.txt_information);
 		txtLocation = findViewById(R.id.txt_records_location);
-		btnChangeDir = findViewById(R.id.btn_change_records_dir);
 		migratePublicStoragePanel = findViewById(R.id.migrate_public_storage_panel);
 		migratePublicStoragePanel.setOnClickListener(this);
 		txtLocation.setOnClickListener(this);
-		btnChangeDir.setOnClickListener(this);
 		findViewById(R.id.btnBack).setOnClickListener(this);
 		TextView txtAbout = findViewById(R.id.txtAbout);
 		txtAbout.setText(getAboutContent());
@@ -272,6 +269,18 @@ public class SettingsActivity extends Activity implements SettingsContract.View,
 
 	private void initStorageLocationSelector() {
 		storageLocationSpinner = findViewById(R.id.spinnerStorageLocation);
+
+		// On Android 11+ (API >= 30), scoped storage makes the Internal/SD-card/Custom
+		// distinction meaningless: every option just funnels through the same SAF picker.
+		// Hide the spinner entirely so the user only sees the (now-tappable) records-location
+		// row as the single source of truth.  On Android 6-10 (API 23-29) we keep the
+		// spinner since direct File access to /sdcard works and choosing between
+		// internal / SD card / a custom File path is still meaningful there.
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+			storageLocationSpinner.setVisibility(View.GONE);
+			return;
+		}
+
 		List<AppSpinnerAdapter.ThemeItem> items = new ArrayList<>();
 
 		// Check if SD card is available
@@ -405,11 +414,8 @@ public class SettingsActivity extends Activity implements SettingsContract.View,
 	}
 
 	private void updateCustomDirVisibility(int storageLocation) {
-		// "Change recordings directory" used to be hidden outside of Custom mode.  But the
-		// underlying SAF picker is identical across all three modes (Internal/SDCARD/Custom)
-		// on Android 11+, and users want a single obvious way to pick a folder regardless of
-		// the mode label.  Show it always.
-		btnChangeDir.setVisibility(View.VISIBLE);
+		// No-op since the redundant "Change recordings directory" button was removed.
+		// The tappable records-location row now is the only way to change the folder.
 	}
 
 	private void initNameFormatSelector() {
@@ -472,9 +478,16 @@ public class SettingsActivity extends Activity implements SettingsContract.View,
 		} else if (id == R.id.txt_records_location) {
 			showChangeRecordsDirDialog();
 	} else if (id == R.id.btn_file_browser) {
-		startActivity(FileBrowserActivity.getStartIntent(getApplicationContext()));
-	} else if (id == R.id.btn_change_records_dir) {
-		showChangeRecordsDirDialog();
+		// File Browser uses File-based enumeration which is broken on Android 11+ scoped
+		// storage (it shows an empty list pointing at the app-private legacy path while
+		// the actual recordings live in a SAF folder).  On 11+, open the SAF folder in
+		// the system file manager instead — that's what the user actually wants ("show
+		// me my files").
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+			openSafFolderInSystemBrowser();
+		} else {
+			startActivity(FileBrowserActivity.getStartIntent(getApplicationContext()));
+		}
 	} else if (id == R.id.btnRate) {
 		rateApp();
 	} else if (id == R.id.btnReset) {
@@ -538,10 +551,46 @@ public class SettingsActivity extends Activity implements SettingsContract.View,
 		launchCustomFolderPicker();
 	}
 
+	/**
+	 * Open the SAF folder in the system file manager (Files / Documents UI). Falls back
+	 * to launching the SAF picker if the system can't service ACTION_VIEW on a tree URI.
+	 *
+	 * <p>This is the user-friendly "browse my recordings on disk" equivalent for
+	 * Android 11+ where the legacy in-app FileBrowserActivity can't enumerate files
+	 * stored via SAF.
+	 */
+	private void openSafFolderInSystemBrowser() {
+		String uriString = ARApplication.getInjector().providePrefs(getApplicationContext()).getSafTreeUri();
+		if (uriString == null) {
+			// No SAF folder configured — fall back to launching the picker so the user
+			// can pick one.  Tapping txt_records_location does the same thing.
+			launchCustomFolderPicker();
+			return;
+		}
+		Uri treeUri = Uri.parse(uriString);
+		// Convert the tree URI to a documents-UI-openable URI by reformatting it.
+		// On most launchers, ACTION_VIEW on a tree URI opens it in the system Files app.
+		Uri documentsUri = DocumentsContract.buildDocumentUriUsingTree(
+				treeUri, DocumentsContract.getTreeDocumentId(treeUri));
+		Intent intent = new Intent(Intent.ACTION_VIEW);
+		intent.setDataAndType(documentsUri, "vnd.android.document/directory");
+		intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+				| Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+		try {
+			startActivity(intent);
+		} catch (ActivityNotFoundException e) {
+			Timber.w(e, "No app can view SAF folder URI; falling back to picker");
+			// As a last resort, re-open the SAF picker so the user can at least confirm
+			// or change the folder.
+			launchCustomFolderPicker();
+		}
+	}
+
 	private void launchCustomFolderPicker() {
 		Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
 		intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
-				| Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+				| Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+				| Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
 
 		try {
 			startActivityForResult(intent, REQUEST_CUSTOM_FOLDER);
@@ -554,7 +603,13 @@ public class SettingsActivity extends Activity implements SettingsContract.View,
 	@Override
 	public void showStorageLocation(int location) {
 		currentStorageLocation = location;
-		if (storageLocationSpinner != null && storageLocationSpinner.getSelectedItemPosition() != location) {
+		// Only attempt to set the spinner selection when the spinner is visible (i.e. on
+		// pre-Android-11 builds). On API >= 30 the spinner is GONE and has no adapter,
+		// so setSelection() would throw.
+		if (storageLocationSpinner != null
+				&& storageLocationSpinner.getVisibility() == View.VISIBLE
+				&& storageLocationSpinner.getAdapter() != null
+				&& storageLocationSpinner.getSelectedItemPosition() != location) {
 			storageLocationSpinner.setSelection(location);
 		}
 		updateCustomDirVisibility(location);
@@ -701,8 +756,7 @@ public class SettingsActivity extends Activity implements SettingsContract.View,
 	public void showRecordsLocation(String location) {
 		currentRecordsDir = location;
 		txtLocation.setVisibility(View.VISIBLE);
-		txtLocation.setText(getString(R.string.records_location, location));
-		// btnChangeDir visibility is managed by updateCustomDirVisibility
+		txtLocation.setText(getString(R.string.records_folder_row, location));
 	}
 
 	@Override
@@ -710,7 +764,6 @@ public class SettingsActivity extends Activity implements SettingsContract.View,
 		currentRecordsDir = null;
 		txtLocation.setText("");
 		txtLocation.setVisibility(View.GONE);
-		btnChangeDir.setVisibility(View.GONE);
 	}
 
 	@Override

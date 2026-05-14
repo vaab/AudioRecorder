@@ -212,6 +212,7 @@
 	<string name="stereo">Stereo</string>
 	<string name="mono">Mono</string>
 	<string name="records_location">Records location:\n%s</string>
+	<string name="records_folder_row">Recording folder: %s</string>
 	<string name="change_records_directory">Change recordings directory</string>
 	<string name="change_records_directory_hint">Provide a folder path (absolute or relative to internal storage) where new recordings should be stored.</string>
 	<string name="enable_public_directory_first">Enable public storage before changing the directory.</string>
