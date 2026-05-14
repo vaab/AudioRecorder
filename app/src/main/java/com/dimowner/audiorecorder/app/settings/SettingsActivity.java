@@ -466,7 +466,7 @@ public class SettingsActivity extends Activity implements SettingsContract.View,
 		} else if (id == R.id.btnTrash) {
 			startActivity(TrashActivity.getStartIntent(getApplicationContext()));
 		} else if (id == R.id.txt_records_location) {
-			presenter.onRecordsLocationClick();
+			showChangeRecordsDirDialog();
 	} else if (id == R.id.btn_file_browser) {
 		startActivity(FileBrowserActivity.getStartIntent(getApplicationContext()));
 	} else if (id == R.id.btn_change_records_dir) {
