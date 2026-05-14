@@ -226,7 +226,15 @@ public class FileRepositoryImpl implements FileRepository {
 
 	@Override
 	public boolean isUsingSaf() {
-		return prefs.getStorageLocation() == Prefs.STORAGE_SDCARD 
+		// SAF is used whenever a tree URI is configured, regardless of whether the
+		// storage_location is SDCARD or CUSTOM.  Both modes funnel through the SAF
+		// folder picker; the only difference is the spinner label shown to the user.
+		// Direct File access to public folders (the implicit Internal path) is blocked
+		// on Android 11+ by scoped storage, so SAF is the only mechanism that actually
+		// works there — accepting CUSTOM here unblocks users who selected a custom
+		// folder via SAF but ended up with storage_location=2.
+		int loc = prefs.getStorageLocation();
+		return (loc == Prefs.STORAGE_SDCARD || loc == Prefs.STORAGE_CUSTOM)
 			&& prefs.getSafTreeUri() != null;
 	}
 

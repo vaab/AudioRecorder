@@ -17,6 +17,7 @@
 package com.dimowner.audiorecorder.app.settings;
 
 import android.content.Context;
+import android.net.Uri;
 import android.os.Environment;
 import android.text.TextUtils;
 
@@ -113,10 +114,7 @@ public class SettingsPresenter implements SettingsContract.UserActionsListener {
 			// Show current storage location in the spinner
 			view.showStorageLocation(prefs.getStorageLocation());
 
-			File currentDir = fileRepository.getRecordingDir();
-			if (currentDir != null) {
-				view.showRecordsLocation(currentDir.getAbsolutePath());
-			}
+			view.showRecordsLocation(computeDisplayableRecordsLocation());
 
 			view.showAskToRenameAfterRecordingStop(prefs.isAskToRenameAfterStopRecording());
 			view.showKeepScreenOn(prefs.isKeepScreenOn());
@@ -135,14 +133,57 @@ public class SettingsPresenter implements SettingsContract.UserActionsListener {
 		prefs.setStorageLocation(location);
 		fileRepository.updateRecordingDir(context, prefs);
 		if (view != null) {
-			File dir = fileRepository.getRecordingDir();
-			if (dir != null) {
-				view.showRecordsLocation(dir.getAbsolutePath());
+			String shown = computeDisplayableRecordsLocation();
+			if (shown != null) {
+				view.showRecordsLocation(shown);
 			} else {
 				view.showError(R.string.error_unable_to_use_directory);
 			}
 		}
 		updateAvailableSpace();
+	}
+
+	/**
+	 * Compute the user-facing "Recording location" string.
+	 * <ul>
+	 *     <li>If SAF is in use, return the SAF tree URI's path component (the human-
+	 *         readable bit, e.g. {@code primary:Note}, prefixed with {@code SAF:}
+	 *         so the user knows the access method).</li>
+	 *     <li>Otherwise return the regular File directory path.</li>
+	 * </ul>
+	 *
+	 * @return Displayable string, or null if no location can be resolved.
+	 */
+	private String computeDisplayableRecordsLocation() {
+		if (fileRepository.isUsingSaf()) {
+			Uri tree = fileRepository.getSafTreeUri();
+			if (tree != null) {
+				String docId;
+				try {
+					docId = android.provider.DocumentsContract.getTreeDocumentId(tree);
+				} catch (Exception e) {
+					docId = tree.getLastPathSegment();
+				}
+				if (docId != null) {
+					// "primary:Note" -> "/Note" on internal, or "1234-5678:Records" -> "/Records (SD)".
+					int colon = docId.indexOf(':');
+					if (colon >= 0) {
+						String volume = docId.substring(0, colon);
+						String folder = docId.substring(colon + 1);
+						if (folder.isEmpty()) {
+							folder = "/";
+						} else if (!folder.startsWith("/")) {
+							folder = "/" + folder;
+						}
+						String tag = "primary".equalsIgnoreCase(volume) ? "internal" : "SD card";
+						return folder + "  (" + tag + ", SAF)";
+					}
+					return docId + "  (SAF)";
+				}
+			}
+		}
+		File dir = fileRepository.getRecordingDir();
+		return dir != null ? dir.getAbsolutePath() : null;
 	}
 
 	@Override
@@ -154,9 +195,9 @@ public class SettingsPresenter implements SettingsContract.UserActionsListener {
 		fileRepository.updateRecordingDir(context, prefs);
 		if (view != null) {
 			view.showStoreInPublicDir(b);
-			File dir = fileRepository.getRecordingDir();
-			if (dir != null) {
-				view.showRecordsLocation(dir.getAbsolutePath());
+			String shown = computeDisplayableRecordsLocation();
+			if (shown != null) {
+				view.showRecordsLocation(shown);
 			} else if (b) {
 				view.showError(R.string.error_unable_to_use_directory);
 			}
@@ -226,12 +267,13 @@ public class SettingsPresenter implements SettingsContract.UserActionsListener {
 		File dir = fileRepository.getRecordingDir();
 		if (view != null) {
 			view.showStoreInPublicDir(prefs.isStoreDirPublic());
-			if (dir != null) {
-				view.showRecordsLocation(dir.getAbsolutePath());
+			String shown = computeDisplayableRecordsLocation();
+			if (shown != null) {
+				view.showRecordsLocation(shown);
 			} else if (useSdCard) {
 				view.showError(R.string.error_unable_to_use_directory);
 			}
-			String location = dir != null ? dir.getAbsolutePath() : getSdCardDefaultPath();
+			String location = shown != null ? shown : getSdCardDefaultPath();
 			view.showSdCardStorage(available, useSdCard, location);
 			view.showDirectorySetting(prefs.isShowDirectorySetting());
 		}
@@ -241,6 +283,15 @@ public class SettingsPresenter implements SettingsContract.UserActionsListener {
 	@Override
 	public void setSafTreeUri(Context context, String uriString) {
 		prefs.setSafTreeUri(uriString);
+		// Refresh the visible "Recording location" label so the user sees their new
+		// SAF folder selection reflected immediately, without having to navigate away.
+		if (view != null) {
+			String shown = computeDisplayableRecordsLocation();
+			if (shown != null) {
+				view.showRecordsLocation(shown);
+			}
+		}
+		updateAvailableSpace();
 	}
 
 	@Override

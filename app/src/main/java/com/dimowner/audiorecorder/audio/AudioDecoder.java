@@ -16,9 +16,15 @@
 
 package com.dimowner.audiorecorder.audio;
 
+import android.content.ContentResolver;
+import android.content.Context;
+import android.database.Cursor;
 import android.media.MediaCodec;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
+import android.net.Uri;
+import android.os.ParcelFileDescriptor;
+import android.provider.DocumentsContract;
 
 import com.dimowner.audiorecorder.ARApplication;
 import com.dimowner.audiorecorder.AppConstants;
@@ -254,6 +260,124 @@ public class AudioDecoder {
 		});
 		decoder.configure(format, null, null, 0);
 		decoder.start();
+	}
+
+	/**
+	 * Read audio metadata from a SAF document URI. Mirrors the File-based overload but
+	 * uses {@link ContentResolver} so it works on Android 11+ when the file is in a
+	 * public folder accessed via SAF (where {@link File#length()}/{@link File#exists()}
+	 * fail despite the file genuinely existing).
+	 *
+	 * <p>The {@code displayPath} is used as the {@code path} field of the returned
+	 * {@link RecordInfo} so downstream callers (which still treat the path as a string
+	 * identifier) keep working. {@code displayName} provides the human-readable name.
+	 */
+	public static RecordInfo readRecordInfoSaf(
+			@NonNull final Context context,
+			@NonNull final Uri docUri,
+			@NonNull final String displayPath,
+			@NonNull final String displayName) {
+
+		int sampleRate = 0;
+		int channelCount = 0;
+		int bitrate = 0;
+		long duration = 0;
+		String mimeType = "";
+		long size = 0;
+		long lastModified = 0;
+
+		// Query size + lastModified via DocumentsContract (one column at a time so any
+		// individual failure doesn't poison the whole query).
+		ContentResolver resolver = context.getContentResolver();
+		Cursor c = null;
+		try {
+			c = resolver.query(docUri, new String[] {
+					DocumentsContract.Document.COLUMN_SIZE,
+					DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+					DocumentsContract.Document.COLUMN_MIME_TYPE
+			}, null, null, null);
+			if (c != null && c.moveToFirst()) {
+				try { size = c.getLong(0); } catch (Exception ignored) {}
+				try { lastModified = c.getLong(1); } catch (Exception ignored) {}
+				try { mimeType = c.getString(2); } catch (Exception ignored) {}
+			}
+		} catch (Exception e) {
+			Timber.e(e, "SAF metadata query failed for %s", docUri);
+		} finally {
+			if (c != null) try { c.close(); } catch (Exception ignored) {}
+		}
+
+		// Pull duration/sampleRate/channels via MediaExtractor through a file descriptor.
+		ParcelFileDescriptor pfd = null;
+		try {
+			pfd = resolver.openFileDescriptor(docUri, "r");
+			if (pfd != null) {
+				final MediaExtractor extractor = new MediaExtractor();
+				try {
+					extractor.setDataSource(pfd.getFileDescriptor());
+					int numTracks = extractor.getTrackCount();
+					MediaFormat format = null;
+					int i;
+					for (i = 0; i < numTracks; i++) {
+						format = extractor.getTrackFormat(i);
+						try {
+							String mt = format.getString(MediaFormat.KEY_MIME);
+							if (mt != null && mt.startsWith("audio/")) {
+								extractor.selectTrack(i);
+								if (mimeType == null || mimeType.isEmpty()) {
+									mimeType = mt;
+								}
+								break;
+							}
+						} catch (Exception ignored) {}
+					}
+					if (format != null && i < numTracks) {
+						try { channelCount = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT); } catch (Exception ignored) {}
+						try { sampleRate   = format.getInteger(MediaFormat.KEY_SAMPLE_RATE); } catch (Exception ignored) {}
+						try { bitrate      = format.getInteger(MediaFormat.KEY_BIT_RATE); } catch (Exception ignored) {}
+						try { duration     = format.getLong(MediaFormat.KEY_DURATION); } catch (Exception ignored) {}
+					}
+				} finally {
+					try { extractor.release(); } catch (Exception ignored) {}
+				}
+			}
+		} catch (Exception e) {
+			Timber.e(e, "SAF MediaExtractor failed for %s", docUri);
+		} finally {
+			if (pfd != null) try { pfd.close(); } catch (Exception ignored) {}
+		}
+
+		// Derive a sensible format string from MIME (mirrors what readFileFormat does for files).
+		String format = "";
+		if (mimeType != null) {
+			if (mimeType.contains("mp4") || mimeType.contains("m4a") || mimeType.contains("aac")) {
+				format = AppConstants.FORMAT_M4A;
+			} else if (mimeType.contains("wav") || mimeType.contains("x-wav")) {
+				format = AppConstants.FORMAT_WAV;
+			} else if (mimeType.contains("3gp") || mimeType.contains("3gpp")) {
+				format = AppConstants.FORMAT_3GP;
+			}
+		}
+		// Last-resort guess from the file extension.
+		if (format.isEmpty()) {
+			String lower = displayName.toLowerCase();
+			if (lower.endsWith("." + AppConstants.FORMAT_M4A)) format = AppConstants.FORMAT_M4A;
+			else if (lower.endsWith("." + AppConstants.FORMAT_WAV)) format = AppConstants.FORMAT_WAV;
+			else if (lower.endsWith("." + AppConstants.FORMAT_3GP)) format = AppConstants.FORMAT_3GP;
+		}
+
+		return new RecordInfo(
+				FileUtil.removeFileExtension(displayName),
+				format,
+				duration,
+				size,
+				displayPath,
+				lastModified,
+				sampleRate,
+				channelCount,
+				bitrate,
+				false
+		);
 	}
 
 	public static RecordInfo readRecordInfo(@NonNull final File inputFile)

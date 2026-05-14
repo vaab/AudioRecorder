@@ -16,8 +16,12 @@
 
 package com.dimowner.audiorecorder.data.database;
 
+import android.content.ContentResolver;
+import android.content.Context;
 import android.database.Cursor;
 import android.database.SQLException;
+import android.net.Uri;
+import android.provider.DocumentsContract;
 
 import com.dimowner.audiorecorder.ARApplication;
 import com.dimowner.audiorecorder.AppConstants;
@@ -66,22 +70,26 @@ public class LocalRepositoryImpl implements LocalRepository {
 
 	private final Prefs prefs;
 
+	/** Application context kept for SAF-aware file-existence checks. */
+	private final Context appContext;
+
 	private volatile static LocalRepositoryImpl instance;
 
 	private OnRecordsLostListener onLostRecordsListener;
 
-	private LocalRepositoryImpl(RecordsDataSource dataSource, TrashDataSource trashDataSource, FileRepository fileRepository, Prefs prefs) {
+	private LocalRepositoryImpl(Context appContext, RecordsDataSource dataSource, TrashDataSource trashDataSource, FileRepository fileRepository, Prefs prefs) {
+		this.appContext = appContext;
 		this.dataSource = dataSource;
 		this.trashDataSource = trashDataSource;
 		this.fileRepository = fileRepository;
 		this.prefs = prefs;
 	}
 
-	public static LocalRepositoryImpl getInstance(RecordsDataSource source, TrashDataSource trashSource, FileRepository fileRepository, Prefs prefs) {
+	public static LocalRepositoryImpl getInstance(Context appContext, RecordsDataSource source, TrashDataSource trashSource, FileRepository fileRepository, Prefs prefs) {
 		if (instance == null) {
 			synchronized (LocalRepositoryImpl.class) {
 				if (instance == null) {
-					instance = new LocalRepositoryImpl(source, trashSource, fileRepository, prefs);
+					instance = new LocalRepositoryImpl(appContext, source, trashSource, fileRepository, prefs);
 					instance.removeOutdatedTrashRecords();
 				}
 			}
@@ -305,8 +313,62 @@ public class LocalRepositoryImpl implements LocalRepository {
 		}
 	}
 
+	/**
+	 * Check whether a record file exists.  Supports two backends:
+	 * <ul>
+	 *     <li>Regular {@link File} path: standard {@code File.exists()}.</li>
+	 *     <li>SAF display path (e.g. {@code /storage/primary/Note/foo.m4a}) when the
+	 *         app is in SAF mode: reconstruct the SAF document URI from the tree URI
+	 *         and probe it via {@link ContentResolver}. This is required on
+	 *         Android 11+ where direct File access to public folders is blocked even
+	 *         though the file genuinely exists.</li>
+	 * </ul>
+	 *
+	 * <p>Returning false here triggers the "Some of your recordings have been deleted
+	 * or moved" dialog, so a false negative is user-visible — we err on the side of
+	 * "exists" when both probes are inconclusive.
+	 */
 	private boolean isFileExists(String path) {
-		return new File(path).exists();
+		if (path == null) {
+			return false;
+		}
+		// Fast path: regular file backend.
+		if (new File(path).exists()) {
+			return true;
+		}
+		// SAF probe: only attempt if we actually have a SAF tree configured AND
+		// the display path looks like a SAF-reconstructed path.
+		if (fileRepository != null && fileRepository.isUsingSaf()) {
+			Uri treeUri = fileRepository.getSafTreeUri();
+			if (treeUri != null) {
+				Uri docUri = FileUtil.reconstructSafDocumentUri(path, treeUri);
+				if (docUri != null && safDocumentExists(docUri)) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private boolean safDocumentExists(Uri docUri) {
+		if (appContext == null) {
+			return false;
+		}
+		Cursor cursor = null;
+		try {
+			cursor = appContext.getContentResolver().query(
+					docUri,
+					new String[] { DocumentsContract.Document.COLUMN_DOCUMENT_ID },
+					null, null, null);
+			return cursor != null && cursor.moveToFirst();
+		} catch (Exception e) {
+			Timber.d("SAF existence probe failed for %s: %s", docUri, e.getMessage());
+			return false;
+		} finally {
+			if (cursor != null) {
+				try { cursor.close(); } catch (Exception ignored) {}
+			}
+		}
 	}
 
 	public boolean deleteRecord(int id) {

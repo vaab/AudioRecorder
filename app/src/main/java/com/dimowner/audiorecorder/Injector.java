@@ -92,11 +92,12 @@ public class Injector {
 	}
 
 	public LocalRepository provideLocalRepository(Context context) {
-		return LocalRepositoryImpl.getInstance(provideRecordsDataSource(context), provideTrashDataSource(context), provideFileRepository(context), providePrefs(context));
+		return LocalRepositoryImpl.getInstance(context.getApplicationContext(), provideRecordsDataSource(context), provideTrashDataSource(context), provideFileRepository(context), providePrefs(context));
 	}
 
 	public AppRecorder provideAppRecorder(Context context) {
-		return AppRecorderImpl.getInstance(provideAudioRecorder(context), provideLocalRepository(context),
+		return AppRecorderImpl.getInstance(context.getApplicationContext(),
+				provideAudioRecorder(context), provideLocalRepository(context),
 				provideLoadingTasksQueue(), provideRecordDataSource(context));
 	}
 

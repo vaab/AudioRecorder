@@ -311,24 +311,23 @@ public class SettingsActivity extends Activity implements SettingsContract.View,
 
 				// Handle SD card unavailable case
 				if (position == 1 && !sdAvailable) {
-					// Reset to previous selection
 					storageLocationSpinner.setSelection(currentStorageLocation);
 					showError(R.string.storage_sdcard_unavailable);
 					return;
 				}
 
-				// For SD card on Android 10+, we need to use SAF
-				if (position == 1) {
-					// Launch SAF folder picker
-					launchSafFolderPicker();
-					return;  // Don't update storage location yet - wait for SAF result
-				}
-
-				currentStorageLocation = position;
-				presenter.setStorageLocation(getApplicationContext(), position);
-
-				// Show/hide custom directory button
-				updateCustomDirVisibility(position);
+				// All three storage modes go through SAF on Android 11+ (scoped storage
+				// blocks direct File access to public folders even with legacy storage
+				// opt-in).  Each mode just labels the SAF tree URI differently for the
+				// user; the routing is identical.  Differences:
+				//   position 0 = "Internal" → SAF picker starts in internal storage
+				//   position 1 = "SD card" → SAF picker (user navigates to SD card)
+				//   position 2 = "Custom"  → SAF picker, free-form
+				//
+				// pendingStorageLocation captures what the spinner suggests so onActivityResult
+				// can record the user's intent if SAF succeeds.
+				pendingStorageLocation = position;
+				launchSafFolderPickerForPosition(position);
 			}
 
 			@Override
@@ -336,76 +335,81 @@ public class SettingsActivity extends Activity implements SettingsContract.View,
 		});
 	}
 
-	private void launchSafFolderPicker() {
+	/** Tracks the spinner choice the user is currently committing to via SAF picker, so
+	 *  {@link #onActivityResult} can persist it once the picker returns. */
+	private int pendingStorageLocation = -1;
+
+	private void launchSafFolderPickerForPosition(int position) {
 		Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
 		intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
 				| Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 				| Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-		
 		try {
 			startActivityForResult(intent, REQUEST_SAF_FOLDER);
 		} catch (ActivityNotFoundException e) {
 			Timber.e(e, "No activity found for SAF folder picker");
 			showError(R.string.error_saf_not_available);
-			// Reset spinner to previous value
 			storageLocationSpinner.setSelection(currentStorageLocation);
+			pendingStorageLocation = -1;
 		}
 	}
 
 	@Override
 	protected void onActivityResult(int requestCode, int resultCode, Intent data) {
 		super.onActivityResult(requestCode, resultCode, data);
-		
+
 		if (requestCode == REQUEST_SAF_FOLDER) {
-			if (resultCode == RESULT_OK && data != null) {
-				Uri treeUri = data.getData();
-				if (treeUri != null) {
-					final int takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-							| Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
-					try {
-						getContentResolver().takePersistableUriPermission(treeUri, takeFlags);
-						presenter.setSafTreeUri(getApplicationContext(), treeUri.toString());
-						currentStorageLocation = 1;
-						presenter.setStorageLocation(getApplicationContext(), 1);
-						updateCustomDirVisibility(1);
-						Timber.d("SAF folder selected: %s", treeUri);
-					} catch (SecurityException e) {
-						Timber.e(e, "Failed to take persistable URI permission");
-						showError(R.string.error_saf_no_write_permission);
-						storageLocationSpinner.setSelection(currentStorageLocation);
-					}
-				} else {
-					storageLocationSpinner.setSelection(currentStorageLocation);
-				}
-			} else {
-				storageLocationSpinner.setSelection(currentStorageLocation);
-			}
+			handleSafFolderResult(resultCode, data, pendingStorageLocation);
+			pendingStorageLocation = -1;
 		} else if (requestCode == REQUEST_CUSTOM_FOLDER) {
-			if (resultCode == RESULT_OK && data != null) {
-				Uri treeUri = data.getData();
-				if (treeUri != null) {
-					final int takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-							| Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
-					try {
-						getContentResolver().takePersistableUriPermission(treeUri, takeFlags);
-						presenter.setSafTreeUri(getApplicationContext(), treeUri.toString());
-						currentStorageLocation = 1;
-						presenter.setStorageLocation(getApplicationContext(), 1);
-						updateCustomDirVisibility(1);
-						Timber.d("Custom folder selected via SAF: %s", treeUri);
-					} catch (SecurityException e) {
-						Timber.e(e, "Failed to take persistable URI permission for custom folder");
-						showError(R.string.error_saf_no_write_permission);
-					}
-				}
+			// "Change directory" button (visible only in Custom mode) — preserve the
+			// current Custom mode rather than flipping to SDCARD as the old code did.
+			handleSafFolderResult(resultCode, data, 2);
+		}
+	}
+
+	/**
+	 * Common handler for both spinner-driven and "Change directory" SAF picker results.
+	 * On success: take persistable permission, set the SAF tree URI in prefs, then set
+	 * storage_location to the user-intended position (NOT hard-coded to SDCARD as before).
+	 *
+	 * @param targetLocation 0=Internal, 1=SDCARD, 2=Custom — preserved from spinner intent
+	 */
+	private void handleSafFolderResult(int resultCode, Intent data, int targetLocation) {
+		if (resultCode != RESULT_OK || data == null) {
+			storageLocationSpinner.setSelection(currentStorageLocation);
+			return;
+		}
+		Uri treeUri = data.getData();
+		if (treeUri == null) {
+			storageLocationSpinner.setSelection(currentStorageLocation);
+			return;
+		}
+		final int takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+				| Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+		try {
+			getContentResolver().takePersistableUriPermission(treeUri, takeFlags);
+			presenter.setSafTreeUri(getApplicationContext(), treeUri.toString());
+			if (targetLocation >= 0 && targetLocation <= 2) {
+				currentStorageLocation = targetLocation;
+				presenter.setStorageLocation(getApplicationContext(), targetLocation);
+				updateCustomDirVisibility(targetLocation);
+				storageLocationSpinner.setSelection(targetLocation);
 			}
+			Timber.d("SAF folder selected: %s (location=%d)", treeUri, targetLocation);
+		} catch (SecurityException e) {
+			Timber.e(e, "Failed to take persistable URI permission");
+			showError(R.string.error_saf_no_write_permission);
+			storageLocationSpinner.setSelection(currentStorageLocation);
 		}
 	}
 
 	private void updateCustomDirVisibility(int storageLocation) {
-		// Show "Change directory" button only for custom storage
-		boolean isCustom = (storageLocation == 2); // STORAGE_CUSTOM
-		btnChangeDir.setVisibility(isCustom ? View.VISIBLE : View.GONE);
+		// "Change recordings directory" used to be hidden outside of Custom mode.  But the
+		// underlying SAF picker is identical across all three modes (Internal/SDCARD/Custom)
+		// on Android 11+, and users want a single obvious way to pick a folder regardless of
+		// the mode label.  Show it always.
+		btnChangeDir.setVisibility(View.VISIBLE);
 	}
 
 	private void initNameFormatSelector() {

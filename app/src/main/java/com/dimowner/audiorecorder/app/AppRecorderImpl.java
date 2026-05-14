@@ -55,6 +55,7 @@ public class AppRecorderImpl implements AppRecorder {
 	private final List<AppRecorderCallback> appCallbacks;
 	private final IntArrayList recordingData;
 	private final IntArrayList apmpPool;
+	private final Context appContext;
 	private long durationMills = 0;
 	private long updateTime = 0;
 	private Timer timerProgress;
@@ -65,6 +66,7 @@ public class AppRecorderImpl implements AppRecorder {
 	private volatile static AppRecorderImpl instance;
 
 	public static AppRecorderImpl getInstance(
+			Context context,
 			RecorderContract.Recorder recorder,
 			LocalRepository localRep,
 			BackgroundQueue tasks,
@@ -73,7 +75,7 @@ public class AppRecorderImpl implements AppRecorder {
 		if (instance == null) {
 			synchronized (AppRecorderImpl.class) {
 				if (instance == null) {
-					instance = new AppRecorderImpl(recorder, localRep, tasks, recordDataSource);
+					instance = new AppRecorderImpl(context, recorder, localRep, tasks, recordDataSource);
 				}
 			}
 		}
@@ -81,11 +83,13 @@ public class AppRecorderImpl implements AppRecorder {
 	}
 
 	private AppRecorderImpl(
+			Context context,
 			RecorderContract.Recorder recorder,
 			LocalRepository localRep,
 			BackgroundQueue tasks,
 			RecordDataSource recordDataSource
 	) {
+		this.appContext = context.getApplicationContext();
 		this.audioRecorder = recorder;
 		this.localRepository = localRep;
 		this.recordingsTasks = tasks;
@@ -122,9 +126,27 @@ public class AppRecorderImpl implements AppRecorder {
 			@Override
 			public void onStopRecord(final File output) {
 				stopRecordingTimer();
+				// Capture the SAF target BEFORE closePfd() nulls it.  We still need its URI
+				// to query size/metadata via ContentResolver, since the File-based readRecordInfo
+				// returns size=0 for SAF paths (File.length() doesn't work on Android 11+
+				// scoped storage even when the file genuinely exists).
+				final RecordingTarget targetSnapshot = currentTarget;
 				closePfd();  // Close SAF file descriptor if open
 				recordingsTasks.postRunnable(() -> {
-					RecordInfo info = AudioDecoder.readRecordInfo(output);
+					RecordInfo info;
+					if (targetSnapshot != null && targetSnapshot.isSaf() && targetSnapshot.getSafUri() != null) {
+						// SAF path: read metadata via ContentResolver.  The output File is a
+						// fake placeholder (built from target.getPath()), so the regular File
+						// path would yield size=0 and useless metadata.
+						String displayName = output != null ? output.getName() : "";
+						info = AudioDecoder.readRecordInfoSaf(
+								appContext,
+								targetSnapshot.getSafUri(),
+								targetSnapshot.getPath(),
+								displayName);
+					} else {
+						info = AudioDecoder.readRecordInfo(output);
+					}
 					long duration = info.getDuration();
 					if (duration <= 0) {
 						duration = durationMills;
