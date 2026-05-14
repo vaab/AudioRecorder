@@ -55,6 +55,7 @@ import com.dimowner.audiorecorder.app.info.RecordInfo;
 import com.dimowner.audiorecorder.app.moverecords.MoveRecordsActivity;
 import com.dimowner.audiorecorder.app.records.RecordsActivity;
 import com.dimowner.audiorecorder.app.settings.SettingsActivity;
+import com.dimowner.audiorecorder.app.textnote.TextNoteActivity;
 import com.dimowner.audiorecorder.app.welcome.WelcomeActivity;
 import com.dimowner.audiorecorder.app.widget.RecordingWaveformView;
 import com.dimowner.audiorecorder.app.widget.WaveformViewNew;
@@ -206,6 +207,8 @@ public class MainActivity extends Activity implements MainContract.View, View.On
 		btnShare.setOnClickListener(this);
 		btnImport.setOnClickListener(this);
 		txtName.setOnClickListener(this);
+		Button btnTextNote = findViewById(R.id.btn_text_note);
+		btnTextNote.setOnClickListener(this);
 		space = getResources().getDimension(R.dimen.spacing_xnormal);
 
 		playProgress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -324,6 +327,11 @@ public class MainActivity extends Activity implements MainContract.View, View.On
 			presenter.stopPlayback();
 		} else if (id == R.id.btn_records_list) {
 			startActivity(RecordsActivity.getStartIntent(getApplicationContext()));
+		} else if (id == R.id.btn_text_note) {
+			// Launch the text-note editor. Bypasses record-permission checks since notes
+			// don't need RECORD_AUDIO. Storage location is honored automatically by
+			// FileRepository.createTextNoteTarget() at save time.
+			startActivity(TextNoteActivity.getNewIntent(getApplicationContext()));
 		} else if (id == R.id.btn_settings) {
 			startActivity(SettingsActivity.getStartIntent(getApplicationContext()));
 		} else if (id == R.id.btn_share) {

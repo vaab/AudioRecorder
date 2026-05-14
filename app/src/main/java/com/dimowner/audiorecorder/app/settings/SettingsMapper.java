@@ -341,6 +341,28 @@ public class SettingsMapper {
 	}
 
 	public String formatSize(long size) {
-		return resources.getString(R.string.size, format.format((float)size/(1024*1024)));
+		// Adaptive binary unit (1024-based, matches Android conventions): pick the largest unit
+		// where the value is >= 1.  Avoids "0 Mb" for small files like text notes.
+		//   < 1 KB   → "<N> B"
+		//   < 1 MB   → "<N> KB"  with up to 2 decimals
+		//   < 1 GB   → "<N> MB"  with up to 2 decimals
+		//   >= 1 GB  → "<N> GB"  with up to 2 decimals
+		if (size < 0) {
+			return resources.getString(R.string.size, "0");
+		}
+		final long kb = 1024L;
+		final long mb = kb * 1024L;
+		final long gb = mb * 1024L;
+		if (size < kb) {
+			return size + " B";
+		} else if (size < mb) {
+			return format.format((float) size / kb) + " KB";
+		} else if (size < gb) {
+			// Preserve the existing "Mb" string template at the MB tier for backwards
+			// compatibility with audio-row info lines that may rely on its formatting.
+			return resources.getString(R.string.size, format.format((float) size / mb));
+		} else {
+			return format.format((float) size / gb) + " GB";
+		}
 	}
 }

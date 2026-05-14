@@ -41,6 +41,7 @@ public class PrefsImpl implements Prefs {
 	private static final String PREF_KEY_IS_ASK_TO_RENAME_AFTER_STOP_RECORDING = "is_ask_rename_after_stop_recording";
 	private static final String PREF_KEY_ACTIVE_RECORD = "active_record";
 	private static final String PREF_KEY_RECORD_COUNTER = "record_counter";
+	private static final String PREF_KEY_TEXT_NOTE_COUNTER = "text_note_counter";
 	private static final String PREF_KEY_THEME_COLORMAP_POSITION = "theme_color";
 	private static final String PREF_KEY_KEEP_SCREEN_ON = "keep_screen_on";
 	private static final String PREF_KEY_FORMAT = "pref_format";
@@ -234,6 +235,18 @@ public class PrefsImpl implements Prefs {
 	public void incrementRecordCounter() {
 		SharedPreferences.Editor editor = sharedPreferences.edit();
 		editor.putLong(PREF_KEY_RECORD_COUNTER, getRecordCounter()+1);
+		editor.apply();
+	}
+
+	@Override
+	public long getTextNoteCounter() {
+		return sharedPreferences.getLong(PREF_KEY_TEXT_NOTE_COUNTER, 0);
+	}
+
+	@Override
+	public void incrementTextNoteCounter() {
+		SharedPreferences.Editor editor = sharedPreferences.edit();
+		editor.putLong(PREF_KEY_TEXT_NOTE_COUNTER, getTextNoteCounter() + 1);
 		editor.apply();
 	}
 

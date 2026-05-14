@@ -91,6 +91,41 @@ public class FileRepositoryImpl implements FileRepository {
 		throw new CantCreateFileException();
 	}
 
+	@Override
+	public RecordingTarget createTextNoteTarget(Context context, String fileName) throws CantCreateFileException {
+		// Text notes do NOT increment the audio record counter; the caller is
+		// responsible for naming. They use the SAME folder as audio recordings.
+		if (isUsingSaf()) {
+			Uri treeUri = getSafTreeUri();
+			if (treeUri == null) {
+				throw new CantCreateFileException();
+			}
+			try {
+				ContentResolver resolver = context.getContentResolver();
+				String treeDocumentId = DocumentsContract.getTreeDocumentId(treeUri);
+				Uri parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocumentId);
+				Uri newFileUri = DocumentsContract.createDocument(resolver, parentUri, "text/plain", fileName);
+				if (newFileUri == null) {
+					Timber.e("Failed to create SAF text note: %s", fileName);
+					throw new CantCreateFileException();
+				}
+				String displayPath = buildSafDisplayPath(treeUri, fileName);
+				Timber.d("Created SAF text note: %s (display: %s)", newFileUri, displayPath);
+				return new RecordingTarget(newFileUri, displayPath);
+			} catch (Exception e) {
+				Timber.e(e, "Failed to create SAF text-note target");
+				throw new CantCreateFileException();
+			}
+		}
+
+		// Fall back to regular File creation in the same directory as audio
+		File noteFile = FileUtil.createFile(recordDirectory, fileName);
+		if (noteFile != null) {
+			return new RecordingTarget(noteFile);
+		}
+		throw new CantCreateFileException();
+	}
+
 	private RecordingTarget createSafTarget(Context context, String fileName, String extension) throws CantCreateFileException {
 		Uri treeUri = getSafTreeUri();
 		if (treeUri == null) {

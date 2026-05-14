@@ -49,6 +49,7 @@ import com.dimowner.audiorecorder.app.DownloadService;
 import com.dimowner.audiorecorder.app.PlaybackService;
 import com.dimowner.audiorecorder.app.info.ActivityInformation;
 import com.dimowner.audiorecorder.app.info.RecordInfo;
+import com.dimowner.audiorecorder.app.textnote.TextNoteActivity;
 import com.dimowner.audiorecorder.app.trash.TrashActivity;
 import com.dimowner.audiorecorder.app.widget.SimpleWaveformView;
 import com.dimowner.audiorecorder.app.widget.TouchLayout;
@@ -241,17 +242,27 @@ public class RecordsActivity extends Activity implements RecordsContract.View, V
 		});
 
 		adapter = new RecordsAdapter(ARApplication.getInjector().provideSettingsMapper(getApplicationContext()));
-		adapter.setItemClickListener((view, id, path, position) -> presenter.setActiveRecord(id, new RecordsContract.Callback() {
-			@Override public void onSuccess() {
-				presenter.stopPlayback();
-				if (startPlayback()) {
-					adapter.setActiveItem(position);
+		adapter.setItemClickListener((view, id, path, position) -> {
+			// Text notes are filesystem-only entries with negative synthetic ids — they aren't in
+			// the SQLite database, so presenter.setActiveRecord() would fail. Intercept the tap
+			// and open them in view-only mode instead.
+			ListItem item = adapter.getItem(position);
+			if (item != null && item.getType() == ListItem.ITEM_TYPE_TEXT_NOTE) {
+				startActivity(TextNoteActivity.getViewIntent(getApplicationContext(), item.getPath()));
+				return;
+			}
+			presenter.setActiveRecord(id, new RecordsContract.Callback() {
+				@Override public void onSuccess() {
+					presenter.stopPlayback();
+					if (startPlayback()) {
+						adapter.setActiveItem(position);
+					}
 				}
-			}
-			@Override public void onError(Exception e) {
-				Timber.e(e);
-			}
-		}));
+				@Override public void onError(Exception e) {
+					Timber.e(e);
+				}
+			});
+		});
 		adapter.setOnAddToBookmarkListener(new RecordsAdapter.OnAddToBookmarkListener() {
 			@Override public void onAddToBookmarks(int id) {
 				presenter.addToBookmark(id);

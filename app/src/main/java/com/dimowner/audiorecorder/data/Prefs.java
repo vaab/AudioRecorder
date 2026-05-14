@@ -86,6 +86,16 @@ public interface Prefs {
 	long getRecordCounter();
 	void incrementRecordCounter();
 
+	/**
+	 * Get the current text-note counter. This is a SEPARATE counter from the
+	 * audio record counter so saving a text note does not bump the audio
+	 * record number (and vice versa).
+	 */
+	long getTextNoteCounter();
+
+	/** Increment the text-note counter by 1. */
+	void incrementTextNoteCounter();
+
 	void setKeepScreenOn(boolean on);
 	boolean isKeepScreenOn();
 

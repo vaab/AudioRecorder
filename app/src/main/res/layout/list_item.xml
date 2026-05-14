@@ -26,15 +26,31 @@
 		android:focusable="true"
 		android:foreground="?android:attr/selectableItemBackground">
 
+	<!-- Waveform background for audio rows (drawn behind text overlay). Hidden for text-note
+	     rows. Starts AFTER the leading icon column (marginStart=56dp = icon width + spacing). -->
 	<com.dimowner.audiorecorder.app.widget.SimpleWaveformView
 			android:id="@+id/list_item_waveform"
 			android:layout_width="match_parent"
 			android:layout_height="@dimen/item_waveform_height"
-			android:layout_marginStart="@dimen/spacing_small"
+			android:layout_marginStart="56dp"
 			android:layout_marginEnd="@dimen/spacing_small"
 			android:layout_marginBottom="@dimen/spacing_tiny"
 			android:layout_marginTop="@dimen/spacing_tiny"
 			android:layout_gravity="start|center_vertical"/>
+
+	<!-- Leading type icon. Shown for ALL rows for visual consistency: audio-track icon for
+	     audio recordings, document icon for text notes. Bound by RecordsAdapter, which swaps
+	     the drawable based on item type. -->
+	<ImageView
+			android:id="@+id/list_item_icon_text_note"
+			android:layout_width="40dp"
+			android:layout_height="40dp"
+			android:layout_marginStart="@dimen/spacing_small"
+			android:layout_gravity="start|center_vertical"
+			android:contentDescription="@null"
+			android:scaleType="centerInside"
+			android:src="@drawable/ic_audiotrack"
+			tools:src="@drawable/ic_text_note"/>
 
 	<View
 			android:layout_width="match_parent"
@@ -42,11 +58,13 @@
 			android:layout_gravity="bottom"
 			android:background="@color/divider_light"/>
 
+	<!-- Text content: name + duration/size + info line. Starts AFTER the leading icon column
+	     (marginStart=56dp = icon column width). End margin leaves room for the more-menu button. -->
 	<LinearLayout
 			android:layout_width="match_parent"
 			android:layout_height="wrap_content"
 			android:orientation="vertical"
-			android:layout_marginStart="@dimen/spacing_normal"
+			android:layout_marginStart="56dp"
 			android:layout_marginEnd="36dp"
 			android:layout_gravity="center_vertical">
 

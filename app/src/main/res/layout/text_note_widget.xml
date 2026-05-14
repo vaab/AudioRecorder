@@ -1,0 +1,19 @@
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Widget.AudioRecorder.AppWidget.Container"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="center"
+    android:orientation="vertical">
+
+    <!-- Use the mipmap (PNG) rather than the vector drawable.  RemoteViews on API 24+
+         technically supports VectorDrawable, but some launchers' widget pickers fail to
+         render vectors and end up showing the widget as unclickable.  PNG sidesteps this. -->
+    <ImageButton
+        android:id="@+id/btn_text_note_widget"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@color/transparent"
+        android:contentDescription="@string/text_note_widget_description"
+        android:src="@mipmap/text_note_widget_icon" />
+</LinearLayout>

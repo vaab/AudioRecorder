@@ -192,7 +192,8 @@ public class Injector {
 
 	public RecordsContract.UserActionsListener provideRecordsPresenter(Context context) {
 		if (recordsPresenter == null) {
-			recordsPresenter = new RecordsPresenter(provideLocalRepository(context), provideFileRepository(context),
+			recordsPresenter = new RecordsPresenter(context.getApplicationContext(),
+					provideLocalRepository(context), provideFileRepository(context),
 					provideLoadingTasksQueue(), provideRecordingTasksQueue(),
 					provideAudioPlayer(), provideAppRecorder(context), providePrefs(context));
 		}

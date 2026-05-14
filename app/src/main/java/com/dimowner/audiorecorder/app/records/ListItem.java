@@ -27,10 +27,11 @@ import java.util.Arrays;
 public class ListItem implements Parcelable {
 
 	//TODO: make base item with type
-	public final static int ITEM_TYPE_NORMAL = 1;
-	public final static int ITEM_TYPE_HEADER = 2;
-	public final static int ITEM_TYPE_DATE   = 3;
-	public final static int ITEM_TYPE_FOOTER = 4;
+	public final static int ITEM_TYPE_NORMAL    = 1;
+	public final static int ITEM_TYPE_HEADER    = 2;
+	public final static int ITEM_TYPE_DATE      = 3;
+	public final static int ITEM_TYPE_FOOTER    = 4;
+	public final static int ITEM_TYPE_TEXT_NOTE = 5;
 
 	private final long id;
 	private final int type;

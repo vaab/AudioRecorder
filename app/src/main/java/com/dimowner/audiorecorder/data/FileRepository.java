@@ -37,6 +37,19 @@ public interface FileRepository {
 	RecordingTarget provideRecordingTarget(Context context) throws CantCreateFileException;
 
 	/**
+	 * Create a target for a text note (.txt) file. Branches on SAF vs File storage
+	 * exactly like {@link #provideRecordingTarget(Context)}, but with a "text/plain"
+	 * MIME type and the caller-supplied file name (no counter increment, no audio
+	 * extension logic).
+	 *
+	 * @param context   Application context (needed for SAF operations)
+	 * @param fileName  Full file name including the ".txt" extension
+	 * @return A RecordingTarget that can be used to write text bytes
+	 * @throws CantCreateFileException if the target cannot be created
+	 */
+	RecordingTarget createTextNoteTarget(Context context, String fileName) throws CantCreateFileException;
+
+	/**
 	 * Check if we're currently configured to use SAF for recording.
 	 */
 	boolean isUsingSaf();

@@ -45,6 +45,17 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/recording_widget_info" />
         </receiver>
+        <receiver
+            android:name=".TextNoteWidget"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/text_note_widget_info" />
+        </receiver>
 
         <activity
             android:name=".app.main.MainActivity"
@@ -91,6 +102,12 @@
         <activity
             android:name=".app.TransparentRecordingActivity"
             android:theme="@style/Theme.Transparent" />
+        <activity
+            android:name=".app.textnote.TextNoteActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:taskAffinity=":textnote"
+            android:windowSoftInputMode="adjustResize|stateVisible" />
 
         <service
             android:name=".app.RecordingService"
@@ -114,6 +131,7 @@
             android:foregroundServiceType="dataSync" />
 
         <receiver android:name=".WidgetReceiver" android:exported="true" />
+        <receiver android:name=".TextNoteWidgetReceiver" android:exported="true" />
         <receiver android:name=".app.RecordingService$StopRecordingReceiver" />
         <receiver android:name=".app.PlaybackService$StopPlaybackReceiver" />
         <receiver android:name=".app.DownloadService$StopDownloadReceiver" />

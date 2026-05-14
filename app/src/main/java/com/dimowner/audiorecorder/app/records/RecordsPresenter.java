@@ -26,6 +26,8 @@ import com.dimowner.audiorecorder.R;
 import com.dimowner.audiorecorder.app.AppRecorder;
 import com.dimowner.audiorecorder.app.AppRecorderCallback;
 import com.dimowner.audiorecorder.app.info.RecordInfo;
+import com.dimowner.audiorecorder.app.records.ListItem;
+import com.dimowner.audiorecorder.app.textnote.TextNoteUtils;
 import com.dimowner.audiorecorder.audio.player.PlayerContractNew;
 import com.dimowner.audiorecorder.data.FileRepository;
 import com.dimowner.audiorecorder.data.Prefs;
@@ -36,6 +38,10 @@ import com.dimowner.audiorecorder.exception.ErrorParser;
 import com.dimowner.audiorecorder.util.AndroidUtils;
 import com.dimowner.audiorecorder.util.FileUtil;
 import com.dimowner.audiorecorder.util.TimeUtils;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 
 import java.io.File;
 import java.util.List;
@@ -55,14 +61,16 @@ public class RecordsPresenter implements RecordsContract.UserActionsListener {
 	private final FileRepository fileRepository;
 	private final LocalRepository localRepository;
 	private final Prefs prefs;
+	private final Context appContext;
 
 	private Record activeRecord;
 	private boolean showBookmarks = false;
 	private boolean listenPlaybackProgress = true;
 
-	public RecordsPresenter(final LocalRepository localRepository, FileRepository fileRepository,
+	public RecordsPresenter(final Context appContext, final LocalRepository localRepository, FileRepository fileRepository,
 									BackgroundQueue loadingTasks, BackgroundQueue recordingsTasks,
 									PlayerContractNew.Player player, AppRecorder appRecorder, Prefs prefs) {
+		this.appContext = appContext;
 		this.localRepository = localRepository;
 		this.fileRepository = fileRepository;
 		this.loadingTasks = loadingTasks;
@@ -427,9 +435,14 @@ public class RecordsPresenter implements RecordsContract.UserActionsListener {
 				final List<Record> recordList = localRepository.getRecords(0, order);
 				final Record rec = localRepository.getRecord((int) prefs.getActiveRecord());
 				activeRecord = rec;
+				// Merge filesystem-discovered text notes (.txt files in the same folder) into the
+				// list. Text notes have no DB row — they are pure filesystem artifacts. Synthetic
+				// ListItems use ITEM_TYPE_TEXT_NOTE and negative ids that never collide with DB ids.
+				final List<ListItem> mergedItems = mergeTextNotes(Mapper.recordsToListItems(recordList), order);
+				final boolean isEmpty = mergedItems.isEmpty();
 				AndroidUtils.runOnUIThread(() -> {
 					if (view != null) {
-						view.showRecords(Mapper.recordsToListItems(recordList), order);
+						view.showRecords(mergedItems, order);
 						if (audioPlayer.isPaused() || audioPlayer.isPlaying()) {
 							if (rec != null) {
 								if (audioPlayer.isPaused()) {
@@ -458,13 +471,61 @@ public class RecordsPresenter implements RecordsContract.UserActionsListener {
 						view.hideProgress();
 						view.hidePanelProgress();
 						view.bookmarksUnselected();
-						if (recordList.size() == 0) {
+						if (isEmpty) {
 							view.showEmptyList();
 						}
 					}
 				});
 			});
 		}
+	}
+
+	/**
+	 * Merge filesystem-scanned text-note ListItems into the audio ListItem list using the
+	 * current sort order. Text notes have {@code duration=0}, so duration sorts place them
+	 * at one extreme — date sort is the most natural pairing with audio.
+	 */
+	private List<ListItem> mergeTextNotes(List<ListItem> audioItems, int order) {
+		List<ListItem> textNotes = TextNoteUtils.scanTextNotesInRecordingDir(appContext, fileRepository);
+		if (textNotes.isEmpty()) {
+			return audioItems;
+		}
+		List<ListItem> merged = new ArrayList<>(audioItems.size() + textNotes.size());
+		merged.addAll(audioItems);
+		merged.addAll(textNotes);
+		Comparator<ListItem> cmp = comparatorForOrder(order);
+		if (cmp != null) {
+			Collections.sort(merged, cmp);
+		}
+		return merged;
+	}
+
+	private Comparator<ListItem> comparatorForOrder(int order) {
+		switch (order) {
+			case AppConstants.SORT_DATE:
+				// "SORT_DATE" in this codebase means newest-first (DB query is ORDER BY added DESC).
+				return (a, b) -> Long.compare(b.getAdded(), a.getAdded());
+			case AppConstants.SORT_DATE_DESC:
+				// SORT_DATE_DESC = oldest-first
+				return (a, b) -> Long.compare(a.getAdded(), b.getAdded());
+			case AppConstants.SORT_NAME:
+				return (a, b) -> safeCompare(a.getName(), b.getName());
+			case AppConstants.SORT_NAME_DESC:
+				return (a, b) -> safeCompare(b.getName(), a.getName());
+			case AppConstants.SORT_DURATION:
+				return (a, b) -> Long.compare(a.getDuration(), b.getDuration());
+			case AppConstants.SORT_DURATION_DESC:
+				return (a, b) -> Long.compare(b.getDuration(), a.getDuration());
+			default:
+				return null;
+		}
+	}
+
+	private static int safeCompare(String a, String b) {
+		if (a == null && b == null) return 0;
+		if (a == null) return -1;
+		if (b == null) return 1;
+		return a.compareToIgnoreCase(b);
 	}
 
 	@Override

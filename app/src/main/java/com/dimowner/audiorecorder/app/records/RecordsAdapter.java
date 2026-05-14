@@ -30,6 +30,7 @@ import android.view.View;
 import android.view.ViewGroup;
 
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
@@ -153,18 +154,30 @@ public class RecordsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
 
 	@Override
 	public void onBindViewHolder(@NonNull final RecyclerView.ViewHolder viewHolder, final int pos) {
-		if (viewHolder.getItemViewType() == ListItem.ITEM_TYPE_NORMAL) {
+		final int viewType = viewHolder.getItemViewType();
+		if (viewType == ListItem.ITEM_TYPE_NORMAL || viewType == ListItem.ITEM_TYPE_TEXT_NOTE) {
 			final ItemViewHolder holder = (ItemViewHolder) viewHolder;
 			final int p = holder.getAbsoluteAdapterPosition();
 			final ListItem item = data.get(p);
 			holder.name.setText(item.getName());
-			holder.description.setText(item.getDurationStr());
+			final boolean isTextNote = item.getType() == ListItem.ITEM_TYPE_TEXT_NOTE;
+
+			if (isTextNote) {
+				// Text notes have no duration; show file size instead in the same slot.
+				holder.description.setText(settingsMapper.formatSize(item.getSize()));
+			} else {
+				holder.description.setText(item.getDurationStr());
+			}
 			holder.created.setText(item.getAddedTimeStr());
+
 			if (item.isBookmarked()) {
 				holder.btnBookmark.setImageResource(R.drawable.ic_bookmark_small);
 			} else {
 				holder.btnBookmark.setImageResource(R.drawable.ic_bookmark_bordered_small);
 			}
+			// Bookmarks are not supported for text notes in v1 — hide the bookmark control.
+			holder.btnBookmark.setVisibility(isTextNote ? View.GONE : View.VISIBLE);
+
 			if (viewHolder.getLayoutPosition() == activeItem) {
 				holder.view.setBackgroundResource(R.color.selected_item_color);
 			} else {
@@ -185,14 +198,34 @@ public class RecordsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
 				}
 			});
 			holder.btnMore.setOnClickListener(v -> showMenu(v, p));
-			holder.waveformView.setWaveform(item.getAmps());
-			if (isMultiSelectMode || item.getDuration() == 0) {
+			// Leading type icon is shown for ALL rows: document for text notes, audio-track for
+			// audio recordings.  This gives visual consistency and clearly distinguishes types
+			// at a glance without relying on the waveform alone (which sits behind the text).
+			if (holder.iconTextNote != null) {
+				holder.iconTextNote.setVisibility(View.VISIBLE);
+				holder.iconTextNote.setImageResource(
+						isTextNote ? R.drawable.ic_text_note : R.drawable.ic_audiotrack);
+			}
+			if (isTextNote) {
+				holder.waveformView.setVisibility(View.GONE);
+			} else {
+				holder.waveformView.setVisibility(View.VISIBLE);
+				holder.waveformView.setWaveform(item.getAmps());
+			}
+			// Hide the three-dot menu for text notes (no rename/delete/share/info in v1) and
+			// during multi-select mode (existing behavior).
+			if (isMultiSelectMode || isTextNote || item.getDuration() == 0) {
 				holder.btnMore.setVisibility(View.GONE);
 			} else {
 				holder.btnMore.setVisibility(View.VISIBLE);
 			}
-			updateInformation(holder.info, item.getFormat(), item.getSampleRate(), item.getSize());
-		} else if (viewHolder.getItemViewType() == ListItem.ITEM_TYPE_DATE) {
+			if (isTextNote) {
+				// Show a minimal info line: "TXT" + size — mirroring the audio info pattern.
+				holder.info.setText("TXT" + AppConstants.SEPARATOR + settingsMapper.formatSize(item.getSize()));
+			} else {
+				updateInformation(holder.info, item.getFormat(), item.getSampleRate(), item.getSize());
+			}
+		} else if (viewType == ListItem.ITEM_TYPE_DATE) {
 			UniversalViewHolder holder = (UniversalViewHolder) viewHolder;
 			((TextView)holder.view).setText(
 					TimeUtils.formatDateSmartLocale(
@@ -616,6 +649,7 @@ public class RecordsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
 		ImageButton btnBookmark;
 		ImageButton btnMore;
 		SimpleWaveformView waveformView;
+		ImageView iconTextNote;
 		View view;
 
 		ItemViewHolder(
@@ -644,6 +678,7 @@ public class RecordsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
 			info = itemView.findViewById(R.id.list_item_info);
 			btnBookmark = itemView.findViewById(R.id.list_item_bookmark);
 			waveformView = itemView.findViewById(R.id.list_item_waveform);
+			iconTextNote = itemView.findViewById(R.id.list_item_icon_text_note);
 			btnMore = itemView.findViewById(R.id.list_item_more);
 		}
 	}

@@ -337,6 +337,33 @@
 				android:scaleType="center"
 				android:textColor="@color/text_primary_light"/>
 
+			<!-- Text-note entry point — opens TextNoteActivity[MODE_NEW]. Same round-button
+			     style as Record, distinct icon. Lives next to Record in the bottom button row.
+			     Stacks the document icon on top of the "Text" label, both centered within the
+			     circle.  Vertical centering is tuned by paddingTop so the icon+label combo
+			     sits visually centered (the default ?attr/buttonBarButtonStyle adds its own
+			     top inset). -->
+			<Button
+				android:id="@+id/btn_text_note"
+				style="?android:attr/buttonBarButtonStyle"
+				android:layout_width="78dp"
+				android:layout_height="78dp"
+				android:layout_margin="@dimen/spacing_small"
+				android:layout_gravity="center"
+				android:background="@drawable/round_button_white"
+				android:contentDescription="@string/text_note_button"
+				android:drawableTop="@drawable/ic_text_note_dark"
+				android:drawablePadding="0dp"
+				android:gravity="center"
+				android:paddingStart="@dimen/spacing_zero"
+				android:paddingEnd="@dimen/spacing_zero"
+				android:paddingTop="14dp"
+				android:paddingBottom="14dp"
+				android:text="@string/text_note_button_short"
+				android:textAllCaps="true"
+				android:textColor="@color/text_primary_dark"
+				android:textSize="13sp"/>
+
 		</LinearLayout>
 
 		<ImageButton

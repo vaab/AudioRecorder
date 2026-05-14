@@ -222,7 +222,7 @@
 	<string name="feature_not_available_in_android_10">This feature is no longer available in Android 10 or higher.</string>
 	<string name="error_saf_not_available">Unable to open folder picker. Your device may not support this feature.</string>
 	<string name="error_saf_no_write_permission">Cannot write to selected folder. Please choose a different location.</string>
-	<string name="size">%s Mb</string>
+	<string name="size">%s MB</string>
 	<string name="move_records">Move %d records</string>
 
 	<string name="error_unknown">Unexpected error</string>
@@ -305,4 +305,18 @@
 	</string-array>
 
 	<string name="app_widget_description">Start recording widget</string>
+
+	<!-- Text note feature -->
+	<string name="text_note_widget_description">Take a text note</string>
+	<string name="text_note_button">Text note</string>
+	<string name="text_note_button_short">Text</string>
+	<string name="text_note_title_new">New note</string>
+	<string name="text_note_title_view">View note</string>
+	<string name="text_note_hint">Type your note&#8230;</string>
+	<string name="text_note_send">Send</string>
+	<string name="text_note_sent">Note sent</string>
+	<string name="text_note_send_failed">Failed to send note</string>
+	<string name="text_note_read_failed">Failed to load note</string>
+	<string name="text_note_discard_title">Discard note?</string>
+	<string name="text_note_discard_message">Are you sure you want to cancel the current note? Your changes will be lost.</string>
 </resources>
