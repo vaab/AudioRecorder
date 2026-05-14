@@ -314,6 +314,30 @@ public class RecordsPresenter implements RecordsContract.UserActionsListener {
 	}
 
 	@Override
+	public void deleteTextNote(final String path) {
+		if (path == null) {
+			return;
+		}
+		// Text notes have no DB row; deletion is just filesystem removal (via SAF when
+		// applicable). Hop off the UI thread to avoid the NetworkOnMainThread-style
+		// strict-mode trip that DocumentsContract operations cause on the main looper.
+		recordingsTasks.postRunnable(() -> {
+			final boolean ok = fileRepository.deleteRecordFile(path);
+			AndroidUtils.runOnUIThread(() -> {
+				if (view != null) {
+					if (ok) {
+						// Reload to drop the row from the visible list (it'll no longer
+						// appear in the SAF scan).
+						loadRecords();
+					} else {
+						view.showError(R.string.error_failed_to_delete);
+					}
+				}
+			});
+		});
+	}
+
+	@Override
 	public void deleteRecords(List<Long> ids) {
 		recordingsTasks.postRunnable(() -> {
 			for(Long id: ids) {

@@ -104,6 +104,14 @@ public interface RecordsContract {
 
 		void deleteRecord(long id, String path);
 
+		/**
+		 * Delete a filesystem-only text note (no DB row).  The {@code path} is either an
+		 * absolute filesystem path (File backend) or a {@code content://} SAF document
+		 * URI string (SAF backend).  Deletion is permanent — text notes don't go through
+		 * the trash flow since they have no DB record to restore from.
+		 */
+		void deleteTextNote(String path);
+
 		void deleteRecords(List<Long> ids);
 
 		void renameRecord(long id, String name, String extension);

@@ -337,6 +337,78 @@ public class AndroidUtils {
 		menuItem.setIcon(null);
 	}
 
+	/**
+	 * Share a file by display path or content URI string.  Handles three cases:
+	 * <ul>
+	 *   <li>{@code path} starts with {@code content://} — share the content URI directly
+	 *       (case for SAF-stored text notes whose ListItem.path is the document URI).</li>
+	 *   <li>{@code path} is a regular File the app can access — share via FileProvider.</li>
+	 *   <li>{@code path} is a SAF display path (e.g. {@code /storage/primary/Note/...})
+	 *       that exists as a SAF document — reconstruct the content URI from the configured
+	 *       SAF tree and share that.</li>
+	 * </ul>
+	 *
+	 * <p>If {@code mimeType} is null, a sensible default is derived from the file extension
+	 * (audio/m4a, audio/wav, text/plain, etc.).
+	 */
+	public static void shareFile(Context context, String path, String name, String mimeType) {
+		if (path == null) {
+			Toast.makeText(context, R.string.please_select_record_to_share, Toast.LENGTH_LONG).show();
+			return;
+		}
+		Uri shareUri = null;
+		try {
+			if (path.startsWith("content://")) {
+				shareUri = Uri.parse(path);
+			} else {
+				File file = new File(path);
+				if (file.exists()) {
+					shareUri = FileProvider.getUriForFile(
+							context,
+							context.getApplicationContext().getPackageName() + ".app_file_provider",
+							file);
+				} else {
+					// SAF display path — reconstruct the document URI from the tree URI.
+					com.dimowner.audiorecorder.data.Prefs prefs =
+							com.dimowner.audiorecorder.ARApplication.getInjector().providePrefs(context);
+					String treeUriStr = prefs.getSafTreeUri();
+					if (treeUriStr != null) {
+						Uri treeUri = Uri.parse(treeUriStr);
+						shareUri = com.dimowner.audiorecorder.util.FileUtil
+								.reconstructSafDocumentUri(path, treeUri);
+					}
+				}
+			}
+		} catch (Exception e) {
+			Timber.e(e, "Failed to resolve share URI for %s", path);
+		}
+		if (shareUri == null) {
+			Toast.makeText(context, R.string.please_select_record_to_share, Toast.LENGTH_LONG).show();
+			return;
+		}
+		if (mimeType == null || mimeType.isEmpty()) {
+			mimeType = guessMimeTypeFromPath(path);
+		}
+		Intent share = new Intent(Intent.ACTION_SEND);
+		share.setType(mimeType);
+		share.putExtra(Intent.EXTRA_STREAM, shareUri);
+		share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+		Intent chooser = Intent.createChooser(share,
+				context.getResources().getString(R.string.share_record, name));
+		chooser.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+		context.startActivity(chooser);
+	}
+
+	private static String guessMimeTypeFromPath(String path) {
+		String lower = path.toLowerCase();
+		if (lower.endsWith(".txt")) return "text/plain";
+		if (lower.endsWith(".m4a") || lower.endsWith(".mp4")) return "audio/mp4";
+		if (lower.endsWith(".wav")) return "audio/wav";
+		if (lower.endsWith(".3gp") || lower.endsWith(".3gpp")) return "audio/3gpp";
+		return "*/*";
+	}
+
 	public static void shareAudioFile(Context context, String sharePath, String name, String format) {
 		if (sharePath != null) {
 			Uri fileUri = FileProvider.getUriForFile(

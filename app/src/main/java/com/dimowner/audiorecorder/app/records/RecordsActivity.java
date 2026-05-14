@@ -272,8 +272,13 @@ public class RecordsActivity extends Activity implements RecordsContract.View, V
 			}
 		});
 		adapter.setOnItemOptionListener((menuId, item) -> {
+			final boolean isTextNote = item.getType() == ListItem.ITEM_TYPE_TEXT_NOTE;
 			if (menuId == R.id.menu_share) {
-				AndroidUtils.shareAudioFile(getApplicationContext(), item.getPath(), item.getName(), item.getFormat());
+				if (isTextNote) {
+					AndroidUtils.shareFile(getApplicationContext(), item.getPath(), item.getName(), "text/plain");
+				} else {
+					AndroidUtils.shareAudioFile(getApplicationContext(), item.getPath(), item.getName(), item.getFormat());
+				}
 			} else if (menuId == R.id.menu_info) {
 				presenter.onRecordInfo(Mapper.toRecordInfo(item));
 			} else if (menuId == R.id.menu_rename) {
@@ -299,13 +304,26 @@ public class RecordsActivity extends Activity implements RecordsContract.View, V
 					);
 				}
 			} else if (menuId == R.id.menu_delete) {
-				AndroidUtils.showDialogYesNo(
-						RecordsActivity.this,
-						R.drawable.ic_delete_forever_dark,
-						getString(R.string.warning),
-						getString(R.string.delete_record, item.getName()),
-						v -> presenter.deleteRecord(item.getId(), item.getPath())
-				);
+				if (isTextNote) {
+					// Text notes have no DB row and no trash mechanism; delete is permanent.
+					// Use a "Delete forever" style confirmation to make that clear, and
+					// route to presenter.deleteTextNote() which only touches the filesystem.
+					AndroidUtils.showDialogYesNo(
+							RecordsActivity.this,
+							R.drawable.ic_delete_forever_dark,
+							getString(R.string.warning),
+							getString(R.string.delete_record_forever, item.getName()),
+							v -> presenter.deleteTextNote(item.getPath())
+					);
+				} else {
+					AndroidUtils.showDialogYesNo(
+							RecordsActivity.this,
+							R.drawable.ic_delete_forever_dark,
+							getString(R.string.warning),
+							getString(R.string.delete_record, item.getName()),
+							v -> presenter.deleteRecord(item.getId(), item.getPath())
+					);
+				}
 			}
 		});
 		adapter.setBtnTrashClickListener(() -> startActivity(TrashActivity.getStartIntent(getApplicationContext())));

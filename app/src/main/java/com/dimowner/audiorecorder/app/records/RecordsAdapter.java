@@ -212,13 +212,14 @@ public class RecordsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
 				holder.waveformView.setVisibility(View.VISIBLE);
 				holder.waveformView.setWaveform(item.getAmps());
 			}
-			// Hide the three-dot menu for text notes (no rename/delete/share/info in v1) and
-			// during multi-select mode (existing behavior).
-			if (isMultiSelectMode || isTextNote || item.getDuration() == 0) {
-				holder.btnMore.setVisibility(View.GONE);
-			} else {
-				holder.btnMore.setVisibility(View.VISIBLE);
-			}
+			// Three-dot menu is shown for both audio rows and text-note rows (a reduced
+			// menu is shown for text notes; see showMenu()). Hidden only during multi-select
+			// mode (existing behavior) and for audio rows with duration=0 (corrupted /
+			// in-progress recordings — also existing behavior; not applied to text notes
+			// since their duration is always 0 by design).
+			boolean hideMore = isMultiSelectMode
+					|| (!isTextNote && item.getDuration() == 0);
+			holder.btnMore.setVisibility(hideMore ? View.GONE : View.VISIBLE);
 			if (isTextNote) {
 				// Show a minimal info line: "TXT" + size — mirroring the audio info pattern.
 				holder.info.setText("TXT" + AppConstants.SEPARATOR + settingsMapper.formatSize(item.getSize()));
@@ -283,6 +284,15 @@ public class RecordsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
 		});
 		MenuInflater inflater = popup.getMenuInflater();
 		inflater.inflate(R.menu.menu_more, popup.getMenu());
+		// For text notes hide the audio-specific actions (rename / open-with / save-as)
+		// since they don't make sense for a .txt file or aren't implemented yet. Keep
+		// Share, Information, and Delete which all work for plain files via SAF.
+		if (pos >= 0 && pos < data.size()
+				&& data.get(pos).getType() == ListItem.ITEM_TYPE_TEXT_NOTE) {
+			popup.getMenu().removeItem(R.id.menu_rename);
+			popup.getMenu().removeItem(R.id.menu_open_with);
+			popup.getMenu().removeItem(R.id.menu_save_as);
+		}
 		AndroidUtils.insertMenuItemIcons(v.getContext(), popup);
 		popup.show();
 	}

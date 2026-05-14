@@ -38,10 +38,14 @@ public class FileRepositoryImpl implements FileRepository {
 
 	private File recordDirectory;
 	private final Prefs prefs;
+	/** Application context held for SAF-aware operations (delete/rename/trash on a SAF
+	 *  document URI all need a ContentResolver). */
+	private final Context appContext;
 
 	private volatile static FileRepositoryImpl instance;
 
 	private FileRepositoryImpl(Context context, Prefs prefs) {
+		this.appContext = context.getApplicationContext();
 		this.prefs = prefs;
 		updateRecordingDir(context, prefs);
 	}
@@ -315,28 +319,107 @@ public class FileRepositoryImpl implements FileRepository {
 
 	@Override
 	public boolean deleteRecordFile(String path) {
-		if (path != null) {
-			return FileUtil.deleteFile(new File(path));
+		if (path == null) {
+			return false;
+		}
+		// File backend: fast path.
+		File f = new File(path);
+		if (f.exists() && FileUtil.deleteFile(f)) {
+			return true;
+		}
+		// SAF backend: reconstruct document URI from the display path and use
+		// DocumentsContract.deleteDocument().  Required on Android 11+ where direct
+		// File access to public folders is blocked.
+		Uri docUri = resolveSafUriForPath(path);
+		if (docUri != null) {
+			try {
+				return DocumentsContract.deleteDocument(appContext.getContentResolver(), docUri);
+			} catch (Exception e) {
+				Timber.e(e, "SAF deleteDocument failed for %s", docUri);
+			}
 		}
 		return false;
 	}
 
 	@Override
 	public String markAsTrashRecord(String path) {
+		if (path == null) {
+			return null;
+		}
 		String trashLocation = FileUtil.addExtension(path, AppConstants.TRASH_MARK_EXTENSION);
-		if (FileUtil.renameFile(new File(path), new File(trashLocation))) {
+		// File backend: fast path.
+		File src = new File(path);
+		if (src.exists() && FileUtil.renameFile(src, new File(trashLocation))) {
 			return trashLocation;
+		}
+		// SAF backend: rename via DocumentsContract.renameDocument().
+		Uri docUri = resolveSafUriForPath(path);
+		if (docUri != null) {
+			String newDisplayName = new File(trashLocation).getName();
+			try {
+				Uri renamedUri = DocumentsContract.renameDocument(
+						appContext.getContentResolver(), docUri, newDisplayName);
+				if (renamedUri != null) {
+					return trashLocation;
+				}
+			} catch (Exception e) {
+				Timber.e(e, "SAF renameDocument failed for %s -> %s", docUri, newDisplayName);
+			}
 		}
 		return null;
 	}
 
 	@Override
 	public String unmarkTrashRecord(String path) {
+		if (path == null) {
+			return null;
+		}
 		String restoredFile = FileUtil.removeFileExtension(path);
-		if (FileUtil.renameFile(new File(path), new File(restoredFile))) {
+		// File backend.
+		File src = new File(path);
+		if (src.exists() && FileUtil.renameFile(src, new File(restoredFile))) {
 			return restoredFile;
 		}
+		// SAF backend.
+		Uri docUri = resolveSafUriForPath(path);
+		if (docUri != null) {
+			String newDisplayName = new File(restoredFile).getName();
+			try {
+				Uri renamedUri = DocumentsContract.renameDocument(
+						appContext.getContentResolver(), docUri, newDisplayName);
+				if (renamedUri != null) {
+					return restoredFile;
+				}
+			} catch (Exception e) {
+				Timber.e(e, "SAF renameDocument failed for %s -> %s", docUri, newDisplayName);
+			}
+		}
 		return null;
+	}
+
+	/**
+	 * Resolve a display path (e.g. {@code /storage/primary/Note/foo.m4a} or a raw
+	 * {@code content://...} URI string) to a SAF document URI.  Returns null when the
+	 * app isn't in SAF mode or the path can't be reconstructed.
+	 *
+	 * <p>Accepts a string starting with {@code content://} directly (already a SAF URI)
+	 * for callers that store the URI verbatim (e.g. text-note items).
+	 */
+	private Uri resolveSafUriForPath(String path) {
+		if (path == null) {
+			return null;
+		}
+		if (path.startsWith("content://")) {
+			return Uri.parse(path);
+		}
+		if (!isUsingSaf()) {
+			return null;
+		}
+		Uri treeUri = getSafTreeUri();
+		if (treeUri == null) {
+			return null;
+		}
+		return FileUtil.reconstructSafDocumentUri(path, treeUri);
 	}
 
 	@Override
