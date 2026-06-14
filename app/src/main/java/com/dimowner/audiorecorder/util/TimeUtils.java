@@ -53,8 +53,8 @@ public class TimeUtils {
 	/** Date format: 11-22-2018 11:30AM */
 	private static SimpleDateFormat dateTimeFormatUS = new SimpleDateFormat("MM-dd-yyyy hh.mm.ssaa", Locale.getDefault());
 
-	/** Date format: 2021-08-25 11:50 */
-	private static SimpleDateFormat dateTimeFormatISO8601 = new SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.getDefault());
+	/** Date format: 2021-08-25 11.50.30+0100 (ISO-8601 basic form, FAT32-safe) */
+	private static SimpleDateFormat dateTimeFormatISO8601 = new SimpleDateFormat("yyyy-MM-dd HH.mm.ssXX", Locale.getDefault());
 
 //	/** Time format: 11:30 */
 //	private static final SimpleDateFormat timeFormatEU = new SimpleDateFormat("HH:mm", Locale.FRANCE);
